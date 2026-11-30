@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pong</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      background: #111;
+      color: #fff;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      gap: 12px;
+    }
+    canvas {
+      background: #000;
+      border: 2px solid #fff;
+      display: block;
+    }
+    .info {
+      font-size: 14px;
+      color: #bbb;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="pong" width="800" height="500"></canvas>
+  <div class="info">Jugador 1: <strong>W / S</strong> &nbsp;|&nbsp; Jugador 2: <strong>↑ / ↓</strong> &nbsp;|&nbsp; Pausa/Continuar: <strong>Espacio</strong></div>
+
+  <script>
+    const canvas = document.getElementById("pong");
+    const ctx = canvas.getContext("2d");
+
+    const paddleWidth = 12;
+    const paddleHeight = 90;
+    const paddleSpeed = 7;
+    const ballRadius = 8;
+    const initialBallSpeed = 6;
+
+    const leftPaddle = {
+      x: 20,
+      y: canvas.height / 2 - paddleHeight / 2,
+      width: paddleWidth,
+      height: paddleHeight,
+      score: 0
+    };
+
+    const rightPaddle = {
+      x: canvas.width - 20 - paddleWidth,
+      y: canvas.height / 2 - paddleHeight / 2,
+      width: paddleWidth,
+      height: paddleHeight,
+      score: 0
+    };
+
+    const ball = {
+      x: canvas.width / 2,
+      y: canvas.height / 2,
+      radius: ballRadius,
+      speed: initialBallSpeed,
+      dx: initialBallSpeed,
+      dy: initialBallSpeed * 0.5
+    };
+
+    const keys = {};
+    let paused = false;
+
+    window.addEventListener("keydown", (e) => {
+      if (["ArrowUp", "ArrowDown", " "].includes(e.key)) {
+        e.preventDefault();
+      }
+      if (e.key === " ") {
+        paused = !paused;
+        return;
+      }
+      keys[e.key.toLowerCase()] = true;
+    });
+
+    window.addEventListener("keyup", (e) => {
+      keys[e.key.toLowerCase()] = false;
+    });
+
+    function resetBall(direction = 1) {
+      ball.x = canvas.width / 2;
+      ball.y = canvas.height / 2;
+      ball.speed = initialBallSpeed;
+      const angle = (Math.random() * 0.6 - 0.3); // entre -0.3 y 0.3 rad
+      ball.dx = direction * ball.speed * Math.cos(angle);
+      ball.dy = ball.speed * Math.sin(angle);
+    }
+
+    function update() {
+      if (paused) return;
+
+      // Movimiento palas
+      if (keys["w"]) leftPaddle.y -= paddleSpeed;
+      if (keys["s"]) leftPaddle.y += paddleSpeed;
+      if (keys["arrowup"]) rightPaddle.y -= paddleSpeed;
+      if (keys["arrowdown"]) rightPaddle.y += paddleSpeed;
+
+      // Limitar palas dentro del canvas
+      leftPaddle.y = Math.max(0, Math.min(canvas.height - leftPaddle.height, leftPaddle.y));
+      rightPaddle.y = Math.max(0, Math.min(canvas.height - rightPaddle.height, rightPaddle.y));
+
+      // Mover pelota
+      ball.x += ball.dx;
+      ball.y += ball.dy;
+
+      // Rebote superior e inferior
+      if (ball.y - ball.radius <= 0) {
+        ball.y = ball.radius;
+        ball.dy *= -1;
+      } else if (ball.y + ball.radius >= canvas.height) {
+        ball.y = canvas.height - ball.radius;
+        ball.dy *= -1;
+      }
+
+      // Colisión pala izquierda
+      if (
+        ball.x - ball.radius <= leftPaddle.x + leftPaddle.width &&
+        ball.x + ball.radius >= leftPaddle.x &&
+        ball.y + ball.radius >= leftPaddle.y &&
+        ball.y - ball.radius <= leftPaddle.y + leftPaddle.height &&
+        ball.dx < 0
+      ) {
+        const hitPos = (ball.y - (leftPaddle.y + leftPaddle.height / 2)) / (leftPaddle.height / 2);
+        const bounceAngle = hitPos * (Math.PI / 4); // hasta 45 grados
+        ball.speed = Math.min(ball.speed + 0.35, 13);
+        ball.dx = ball.speed * Math.cos(bounceAngle);
+        ball.dy = ball.speed * Math.sin(bounceAngle);
+      }
+
+      // Colisión pala derecha
+      if (
+        ball.x + ball.radius >= rightPaddle.x &&
+        ball.x - ball.radius <= rightPaddle.x + rightPaddle.width &&
+        ball.y + ball.radius >= rightPaddle.y &&
+        ball.y - ball.radius <= rightPaddle.y + rightPaddle.height &&
+        ball.dx > 0
+      ) {
+        const hitPos = (ball.y - (rightPaddle.y + rightPaddle.height / 2)) / (rightPaddle.height / 2);
+        const bounceAngle = hitPos * (Math.PI / 4);
+        ball.speed = Math.min(ball.speed + 0.35, 13);
+        ball.dx = -ball.speed * Math.cos(bounceAngle);
+        ball.dy = ball.speed * Math.sin(bounceAngle);
+      }
+
+      // Punto para jugador 2
+      if (ball.x - ball.radius < 0) {
+        rightPaddle.score++;
+        resetBall(1);
+      }
+
+      // Punto para jugador 1
+      if (ball.x + ball.radius > canvas.width) {
+        leftPaddle.score++;
+        resetBall(-1);
+      }
+    }
+
+    function drawNet() {
+      ctx.save();
+      ctx.strokeStyle = "#555";
+      ctx.setLineDash([8, 8]);
+      ctx.beginPath();
+      ctx.moveTo(canvas.width / 2, 0);
+      ctx.lineTo(canvas.width / 2, canvas.height);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      drawNet();
+
+      // Marcador
+      ctx.fillStyle = "#fff";
+      ctx.font = "40px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(leftPaddle.score, canvas.width * 0.25, 60);
+      ctx.fillText(rightPaddle.score, canvas.width * 0.75, 60);
+
+      // Palas
+      ctx.fillRect(leftPaddle.x, leftPaddle.y, leftPaddle.width, leftPaddle.height);
+      ctx.fillRect(rightPaddle.x, rightPaddle.y, rightPaddle.width, rightPaddle.height);
+
+      // Pelota
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (paused) {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#fff";
+        ctx.font = "28px monospace";
+        ctx.fillText("PAUSA", canvas.width / 2, canvas.height / 2);
+      }
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    loop();
+  </script>
+</body>
+</html>
